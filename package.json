@@ -1,7 +1,7 @@
 {
   "name": "vasak-shot",
   "private": true,
-  "version": "0.8.10",
+  "version": "0.8.11",
   "type": "module",
   "scripts": {
     "dev": "bunx --bun vite",
@@ -22,7 +22,7 @@
     "@vasakgroup/plugin-vsk-contextual-menu": "^2.0.4",
     "@vasakgroup/plugin-vsk-journal": "^2.0.2",
     "@vasakgroup/tauri-plugin-i18n": "^2.3.2",
-    "pinia": "^3.0.4",
+    "pinia": "^4.1.0",
     "vue": "^3.5.47"
   },
   "devDependencies": {
@@ -38,7 +38,6 @@
   },
   "vasak": {
     "bibliotecasAtrasadas": {
-      "pinia": "La 4 es un salto mayor de una biblioteca que usa el taller entero: catorce aplicaciones están en pinia 3 y subir sólo ésta parte el vocabulario compartido. Va en su propio PR, coordinado con el resto.",
       "typescript": "La 7 (el compilador reescrito) no trae `typescript/lib/tsc` y vue-tsc 3.3 lo busca ahí: `bun run build` se cae antes de mirar un archivo. Se saca cuando vue-tsc publique una versión que soporte TypeScript 7.",
       "vite": "La 8 cambia rollup por rolldown: es cambiar cómo se empaqueta la ventana y eso no lo verifica ninguna prueba. Va en su propio PR, que abra la aplicación en una sesión con `--features custom-protocol`. Se saca con ese PR.",
       "gtk (crate de Rust)": "Va atado a la 0.18 que usan tauri y webkit2gtk: una versión distinta metería una segunda copia de los enlaces a GTK. Se saca cuando tauri suba de gtk-rs.",
