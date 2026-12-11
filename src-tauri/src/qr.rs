@@ -48,3 +48,50 @@ fn decodificar_luma(gris: &image::GrayImage) -> Vec<String> {
         .filter_map(|cuadricula| cuadricula.decode().ok().map(|(_meta, contenido)| contenido))
         .collect()
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn cargar(bytes: &[u8]) -> RgbaImage {
+        image::load_from_memory(bytes).unwrap().into_rgba8()
+    }
+
+    #[test]
+    fn decodifica_un_qr_conocido_de_una_imagen_fija() {
+        let imagen = cargar(include_bytes!("../tests/fixtures/qr-vasakos.png"));
+        assert_eq!(
+            decodificar(&imagen),
+            vec!["https://vasak.net.ar/".to_string()]
+        );
+    }
+
+    #[test]
+    fn una_imagen_sin_qr_devuelve_una_lista_vacia() {
+        let blanca = RgbaImage::from_pixel(64, 64, image::Rgba([255, 255, 255, 255]));
+        assert!(decodificar(&blanca).is_empty());
+    }
+
+    #[test]
+    fn decodifica_todos_los_qr_cuando_hay_dos_en_la_imagen() {
+        // Se arma un lienzo con los dos fixtures lado a lado.
+        let a = cargar(include_bytes!("../tests/fixtures/qr-vasakos.png"));
+        let b = cargar(include_bytes!("../tests/fixtures/qr-shot.png"));
+        let mut imagen = RgbaImage::from_pixel(
+            a.width() + b.width(),
+            a.height().max(b.height()),
+            image::Rgba([255, 255, 255, 255]),
+        );
+        image::imageops::overlay(&mut imagen, &a, 0, 0);
+        image::imageops::overlay(&mut imagen, &b, a.width() as i64, 0);
+        let mut textos = decodificar(&imagen);
+        textos.sort();
+        assert_eq!(
+            textos,
+            vec![
+                "https://vasak.net.ar/".to_string(),
+                "https://vasak.net.ar/shot".to_string()
+            ]
+        );
+    }
+}
