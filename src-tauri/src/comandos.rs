@@ -6,6 +6,7 @@ use crate::captura::{self, Monitor, Region, Salida};
 use crate::destino;
 use crate::pantalla::Copia;
 use crate::preferencias::{self as prefs, AlSoltar};
+use crate::qr;
 use crate::subida::{self, Destino};
 use crate::ventanas::Ventana;
 use std::path::PathBuf;
@@ -399,12 +400,13 @@ fn fuente_de(elegida: Region, geo: Geometria, escala: (f64, f64), copias: &[Copi
     }
 }
 
-/// Recorta lo elegido y lo deja en `destino`.
+/// Los píxeles de la región elegida, en memoria.
 ///
-/// Todos los comandos pasan por acá: `guardar`, `copiar` y `guardar_y_copiar`. Que
-/// sea uno solo es a propósito — cuando la traducción faltaba, faltaba en los tres
-/// y había que arreglarla tres veces.
-fn recortar_en(destino: &std::path::Path, elegida: Region) -> Result<(), String> {
+/// La traducción de la selección a píxeles de la captura —qué fuente, qué
+/// recorte— vive acá, en un solo lugar: `recortar_en` la guarda en disco y el
+/// escáner de QR la decodifica sin tocar el disco. Que sea una sola cuenta es a
+/// propósito: cuando la traducción faltaba, faltaba en los dos caminos.
+fn recorte_de(elegida: Region) -> Result<image::RgbaImage, String> {
     let guardia = pendiente()
         .lock()
         .map_err(|_| "el estado de la captura quedó envenenado".to_string())?;
@@ -431,10 +433,28 @@ fn recortar_en(destino: &std::path::Path, elegida: Region) -> Result<(), String>
                 .nativos
                 .as_ref()
                 .ok_or_else(|| "esa pantalla no guardó sus píxeles".to_string())?;
-            captura::recortar_imagen(nativos, region, destino)
+            captura::recorte_de_imagen(nativos, region)
         }
-        Fuente::Compuesta { region } => captura::recortar(&c.ruta, region, destino),
+        Fuente::Compuesta { region } => captura::recorte(&c.ruta, region),
     }
+}
+
+/// Recorta lo elegido y lo deja en `destino`.
+///
+/// Todos los comandos pasan por acá: `guardar`, `copiar` y `guardar_y_copiar`. Que
+/// sea uno solo es a propósito — cuando la traducción faltaba, faltaba en los tres
+/// y había que arreglarla tres veces.
+fn recortar_en(destino: &std::path::Path, elegida: Region) -> Result<(), String> {
+    let recorte = recorte_de(elegida)?;
+
+    if let Some(padre) = destino.parent() {
+        std::fs::create_dir_all(padre)
+            .map_err(|e| format!("no se pudo crear {}: {e}", padre.display()))?;
+    }
+
+    recorte
+        .save(destino)
+        .map_err(|e| format!("no se pudo guardar {}: {e}", destino.display()))
 }
 
 /// Las preferencias, más la carpeta que de verdad se está usando.
@@ -619,6 +639,32 @@ pub fn copiar(region: Region) -> Result<(), String> {
     let resultado = captura::copiar_al_portapapeles(&temporal);
     let _ = std::fs::remove_file(&temporal);
     resultado
+}
+
+/// Lee los códigos QR que haya en la región elegida, sin tocar el disco.
+///
+/// Decodifica **localmente** —ver `qr`—: los píxeles no salen de la máquina. El
+/// recorte no se guarda en ningún archivo; se decodifica en memoria y se tira.
+///
+/// Devuelve el texto de cada código, y una lista vacía cuando no había ninguno:
+/// eso no es un error, así que el frontend puede distinguir «no leí nada» de «la
+/// selección quedó fuera de la imagen», que sí lo es. El texto se entrega tal
+/// cual, sin abrirlo ni ejecutarlo: qué hacer con un enlace o una orden de wifi
+/// lo decide quien mira.
+#[tauri::command]
+pub fn escanear_qr(region: Region) -> Result<Vec<String>, String> {
+    let recorte = recorte_de(region)?;
+    Ok(qr::decodificar(&recorte))
+}
+
+/// Copia un texto al portapapeles.
+///
+/// Por el mismo `wl-copy` que el resto —el portapapeles de Tauri no sirve bajo
+/// la capa del compositor—, y para el texto que el escáner de QR acaba de leer.
+/// El frontend ya tiene el texto; esto sólo lo deja en el portapapeles.
+#[tauri::command]
+pub fn copiar_texto(texto: String) -> Result<(), String> {
+    captura::copiar_texto_al_portapapeles(&texto)
 }
 
 /// Los textos del aviso, tal como el frontend los tradujo.

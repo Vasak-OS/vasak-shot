@@ -59,6 +59,11 @@ shot:
   retardo: Retardo
   sinRetardo: Sin retardo
   pantalla: Pantalla
+  qr: Leer QR
+  qrTitulo: Códigos QR
+  qrNada: No se encontró ningún código QR en la zona elegida
+  qrAbrir: Abrir enlace
+  qrAviso: El contenido de un QR puede ser engañoso. Fijate bien en el enlace antes de abrirlo.
   subir: Subir
   subirTitulo: Subir la captura
   subirA: Dirección para subir

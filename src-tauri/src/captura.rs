@@ -459,6 +459,42 @@ pub fn recortar(origen: &Path, region: Region, destino: &Path) -> Result<(), Str
     recortar_imagen(&imagen, region, destino)
 }
 
+/// Abre la imagen compuesta y devuelve sólo el recorte, en memoria.
+///
+/// Es la variante sin archivo de `recortar`: el escáner de QR no quiere un PNG
+/// en disco, sólo los píxeles de la región para decodificarlos.
+pub fn recorte(origen: &Path, region: Region) -> Result<image::RgbaImage, String> {
+    let imagen = image::open(origen)
+        .map_err(|e| format!("no se pudo leer {}: {e}", origen.display()))?
+        .into_rgba8();
+
+    recorte_de_imagen(&imagen, region)
+}
+
+/// El recorte de la región, con la imagen ya en memoria.
+///
+/// La cuenta que comparten `recortar_imagen` y el escáner: ajustar la región a
+/// lo que de verdad existe —`recortada_a`— y quedarse sólo con esos píxeles.
+pub fn recorte_de_imagen(
+    imagen: &image::RgbaImage,
+    region: Region,
+) -> Result<image::RgbaImage, String> {
+    let (ancho, alto) = imagen.dimensions();
+    let region = region
+        .recortada_a(ancho, alto)
+        .ok_or_else(|| "la selección quedó fuera de la imagen".to_string())?;
+
+    // `to_image` copia sólo la región, no la imagen entera.
+    Ok(image::imageops::crop_imm(
+        imagen,
+        region.x as u32,
+        region.y as u32,
+        region.ancho as u32,
+        region.alto as u32,
+    )
+    .to_image())
+}
+
 /// Lo mismo, con la imagen ya en memoria.
 ///
 /// Es por donde salen los píxeles de una pantalla que el lienzo estiró: los de
@@ -468,20 +504,7 @@ pub fn recortar_imagen(
     region: Region,
     destino: &Path,
 ) -> Result<(), String> {
-    let (ancho, alto) = imagen.dimensions();
-    let region = region
-        .recortada_a(ancho, alto)
-        .ok_or_else(|| "la selección quedó fuera de la imagen".to_string())?;
-
-    // `to_image` copia sólo la región, no la imagen entera.
-    let recorte = image::imageops::crop_imm(
-        imagen,
-        region.x as u32,
-        region.y as u32,
-        region.ancho as u32,
-        region.alto as u32,
-    )
-    .to_image();
+    let recorte = recorte_de_imagen(imagen, region)?;
 
     if let Some(padre) = destino.parent() {
         std::fs::create_dir_all(padre)

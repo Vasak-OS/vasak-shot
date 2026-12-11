@@ -23,6 +23,7 @@ pub mod destino;
 mod locales;
 pub mod pantalla;
 pub mod preferencias;
+pub mod qr;
 pub mod retardo;
 pub mod subida;
 pub mod ventanas;
@@ -361,6 +362,8 @@ pub fn run() {
             comandos::guardar_y_copiar_anotada,
             comandos::salidas,
             comandos::recapturar,
+            comandos::escanear_qr,
+            comandos::copiar_texto,
             comandos::traducir_aviso,
             comandos::subir,
             comandos::subir_anotada,

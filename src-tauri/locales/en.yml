@@ -49,6 +49,11 @@ shot:
   retardo: Delay
   sinRetardo: No delay
   pantalla: Screen
+  qr: Read QR
+  qrTitulo: QR codes
+  qrNada: No QR code was found in the selected area
+  qrAbrir: Open link
+  qrAviso: A QR's content can be deceptive. Look at the link carefully before opening it.
   subir: Upload
   subirTitulo: Upload the screenshot
   subirA: Address to upload to
