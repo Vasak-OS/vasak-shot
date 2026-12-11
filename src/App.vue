@@ -40,7 +40,7 @@ import {
 	type Guardado,
 	POR_OMISION,
 } from '@/tools/preferencias';
-import { esEnlace } from '@/tools/qr';
+import { enlaceNormalizado } from '@/tools/qr';
 import {
 	ajustar,
 	comoRegion,
@@ -694,6 +694,10 @@ async function escanearQr() {
 	const r = aEntregar.value;
 	if (!r || trabajando.value) return;
 	trabajando.value = true;
+	// Cada acción de QR arranca sin el aviso ni el error de la anterior: los dos
+	// banners comparten lugar, así que un «copiada» viejo quedaría abajo de un
+	// error nuevo.
+	aviso.value = '';
 	error.value = '';
 	try {
 		resultadoQr.value = await invoke<string[]>('escanear_qr', { region: r });
@@ -706,6 +710,8 @@ async function escanearQr() {
 
 /** Copia al portapapeles un texto leído de un QR. */
 async function copiarTextoQr(texto: string) {
+	aviso.value = '';
+	error.value = '';
 	try {
 		await invoke('copiar_texto', { texto });
 		aviso.value = t('shot.copiada');
@@ -719,14 +725,18 @@ async function copiarTextoQr(texto: string) {
  *
  * `ResultadoQr` ya filtró a `http`/`https`, y abrir nunca pasa solo: es la
  * única acción que sale de esta máquina, así que la decide la persona. Se
- * vuelve a chequear acá —defensa en profundidad— para que el único control de
- * esquema no dependa de un `v-if` del template: un refactor que lo mueva no
- * puede terminar abriendo un `javascript:` o un `file:`.
+ * abre el href **normalizado** —no el texto crudo—: `esEnlace` acepta un QR con
+ * espacios o el esquema en mayúsculas, pero el scope del plugin-shell los
+ * rechaza, así que abrir el crudo fallaría en silencio. `enlaceNormalizado`
+ * también vuelve a filtrar el esquema acá, como defensa en profundidad.
  */
 async function abrirEnlaceQr(enlace: string) {
-	if (!esEnlace(enlace)) return;
+	const url = enlaceNormalizado(enlace);
+	if (!url) return;
+	aviso.value = '';
+	error.value = '';
 	try {
-		await open(enlace);
+		await open(url);
 	} catch (e) {
 		error.value = String(e);
 	}

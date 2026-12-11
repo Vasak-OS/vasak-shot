@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { esEnlace } from '@/tools/qr';
+import { enlaceNormalizado, esEnlace } from '@/tools/qr';
 
 describe('esEnlace', () => {
 	test('ofrece abrir un enlace http o https', () => {
@@ -21,5 +21,31 @@ describe('esEnlace', () => {
 		expect(esEnlace('hola mundo')).toBe(false);
 		expect(esEnlace('vasak.net.ar')).toBe(false);
 		expect(esEnlace('')).toBe(false);
+	});
+});
+
+describe('enlaceNormalizado', () => {
+	test('deja igual un enlace que ya está en su forma canónica', () => {
+		expect(enlaceNormalizado('https://vasak.net.ar/')).toBe('https://vasak.net.ar/');
+	});
+
+	test('pasa el esquema a minúsculas y agrega la barra final', () => {
+		expect(enlaceNormalizado('HTTPS://vasak.net.ar')).toBe('https://vasak.net.ar/');
+	});
+
+	test('quita los espacios y saltos de línea alrededor', () => {
+		expect(enlaceNormalizado('  https://vasak.net.ar/ \n')).toBe('https://vasak.net.ar/');
+	});
+
+	test('devuelve null para lo que no es un enlace web', () => {
+		for (const texto of [
+			'javascript:alert(1)',
+			'file:///etc/passwd',
+			'ftp://x',
+			'hola mundo',
+			'',
+		]) {
+			expect(enlaceNormalizado(texto)).toBeNull();
+		}
 	});
 });

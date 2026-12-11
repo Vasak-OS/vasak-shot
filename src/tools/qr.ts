@@ -8,13 +8,27 @@
  * cualquier otro texto, y qué hacer con ellos lo decide quien mira.
  */
 
-/** Si el texto es un enlace web que tiene sentido ofrecer abrir. */
-export function esEnlace(texto: string): boolean {
+/**
+ * El href canónico si el texto es un enlace web, o `null` si no lo es.
+ *
+ * Devuelve la forma **normalizada** —esquema en minúsculas, sin espacios
+ * alrededor— y no el texto crudo a propósito: es lo que hay que pasarle a
+ * `open`. El scope del plugin-shell valida con una regex anclada y sensible a
+ * mayúsculas, así que `"  https://… \n"` o `"HTTPS://…"` —que un QR bien puede
+ * traer— la haría fallar en silencio. El parser WHATWG ya deja esos casos como
+ * `https://…`, que sí pasa.
+ */
+export function enlaceNormalizado(texto: string): string | null {
 	let url: URL;
 	try {
 		url = new URL(texto.trim());
 	} catch {
-		return false;
+		return null;
 	}
-	return url.protocol === 'http:' || url.protocol === 'https:';
+	return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+}
+
+/** Si el texto es un enlace web que tiene sentido ofrecer abrir. */
+export function esEnlace(texto: string): boolean {
+	return enlaceNormalizado(texto) !== null;
 }

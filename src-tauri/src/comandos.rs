@@ -641,6 +641,15 @@ pub fn copiar(region: Region) -> Result<(), String> {
     resultado
 }
 
+/// El recorte y la decodificación, en función aparte para poder probarla.
+///
+/// El comando la llama desde un hilo de bloqueo; la prueba la llama directo, sin
+/// montar un runtime.
+fn escanear(region: Region) -> Result<Vec<String>, String> {
+    let recorte = recorte_de(region)?;
+    Ok(qr::decodificar(&recorte))
+}
+
 /// Lee los códigos QR que haya en la región elegida, sin tocar el disco.
 ///
 /// Decodifica **localmente** —ver `qr`—: los píxeles no salen de la máquina. El
@@ -651,10 +660,16 @@ pub fn copiar(region: Region) -> Result<(), String> {
 /// selección quedó fuera de la imagen», que sí lo es. El texto se entrega tal
 /// cual, sin abrirlo ni ejecutarlo: qué hacer con un enlace o una orden de wifi
 /// lo decide quien mira.
+///
+/// **Async y fuera del hilo principal**, como `imagen`: recortar (que puede leer
+/// el PNG compuesto del disco), pasar a luma y detectar el QR tardan, y ese hilo
+/// es también el que atiende la ventana del selector. Un `await` en el frontend
+/// no mueve el trabajo solo; `spawn_blocking` sí.
 #[tauri::command]
-pub fn escanear_qr(region: Region) -> Result<Vec<String>, String> {
-    let recorte = recorte_de(region)?;
-    Ok(qr::decodificar(&recorte))
+pub async fn escanear_qr(region: Region) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || escanear(region))
+        .await
+        .map_err(|e| format!("el escaneo del QR no llegó a terminar: {e}"))?
 }
 
 /// Copia un texto al portapapeles.
@@ -1141,7 +1156,7 @@ mod pruebas {
     /// Todo en **un** test a propósito: `pendiente()` es un estático del proceso y
     /// varios tests que lo mutaran en paralelo se pisarían entre sí.
     #[test]
-    fn escanear_qr_lee_el_codigo_de_la_captura_recordada() {
+    fn escanear_lee_el_codigo_de_la_captura_recordada() {
         // Sin captura recordada no hay nada que leer, y el error lo dice.
         let region = Region {
             x: 0,
@@ -1152,7 +1167,7 @@ mod pruebas {
         if let Ok(mut guardia) = pendiente().lock() {
             *guardia = None;
         }
-        let error = escanear_qr(region).expect_err("sin captura tiene que fallar");
+        let error = escanear(region).expect_err("sin captura tiene que fallar");
         assert!(error.contains("ninguna captura"), "{error}");
 
         // Con la captura, la región que lo cubre todo devuelve el texto del QR.
@@ -1179,7 +1194,7 @@ mod pruebas {
             alto: alto as i32,
         };
         assert_eq!(
-            escanear_qr(todo).expect("escanear"),
+            escanear(todo).expect("escanear"),
             vec!["https://vasak.net.ar/".to_string()]
         );
 
@@ -1190,7 +1205,7 @@ mod pruebas {
             ancho: 10,
             alto: 10,
         };
-        assert!(escanear_qr(fuera).is_err());
+        assert!(escanear(fuera).is_err());
 
         if let Ok(mut guardia) = pendiente().lock() {
             *guardia = None;
