@@ -1135,4 +1135,66 @@ mod pruebas {
         let e = leer_el_png(&ruta).expect_err("leer un archivo que no existe tiene que fallar");
         assert!(e.contains("vasak-shot-que-no-existe-jamas.png"), "{e}");
     }
+
+    /// El escáner de QR de punta a punta sobre el estado de la captura.
+    ///
+    /// Todo en **un** test a propósito: `pendiente()` es un estático del proceso y
+    /// varios tests que lo mutaran en paralelo se pisarían entre sí.
+    #[test]
+    fn escanear_qr_lee_el_codigo_de_la_captura_recordada() {
+        // Sin captura recordada no hay nada que leer, y el error lo dice.
+        let region = Region {
+            x: 0,
+            y: 0,
+            ancho: 100_000,
+            alto: 100_000,
+        };
+        if let Ok(mut guardia) = pendiente().lock() {
+            *guardia = None;
+        }
+        let error = escanear_qr(region).expect_err("sin captura tiene que fallar");
+        assert!(error.contains("ninguna captura"), "{error}");
+
+        // Con la captura, la región que lo cubre todo devuelve el texto del QR.
+        let bytes = include_bytes!("../tests/fixtures/qr-vasakos.png");
+        let dir = std::env::temp_dir().join(format!("vsk-shot-qr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("crear el directorio");
+        let ruta = dir.join("captura.png");
+        std::fs::write(&ruta, bytes).expect("escribir el fixture");
+        let (ancho, alto) = image::load_from_memory(bytes)
+            .unwrap()
+            .into_rgba8()
+            .dimensions();
+
+        recordar(captura::Captura {
+            ruta,
+            ancho,
+            alto,
+            copias: Vec::new(),
+        });
+        let todo = Region {
+            x: 0,
+            y: 0,
+            ancho: ancho as i32,
+            alto: alto as i32,
+        };
+        assert_eq!(
+            escanear_qr(todo).expect("escanear"),
+            vec!["https://vasak.net.ar/".to_string()]
+        );
+
+        // Una región fuera de la imagen es un error, no «no encontré nada».
+        let fuera = Region {
+            x: ancho as i32 + 50,
+            y: 0,
+            ancho: 10,
+            alto: 10,
+        };
+        assert!(escanear_qr(fuera).is_err());
+
+        if let Ok(mut guardia) = pendiente().lock() {
+            *guardia = None;
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

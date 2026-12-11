@@ -1336,4 +1336,73 @@ mod tests {
             nombre_de_archivo(2026, 8, 26, 9, 5, 4)
         );
     }
+
+    /// 100x100: arriba-izq rojo, arriba-der verde, abajo-izq azul, abajo-der blanco.
+    fn cuadrantes() -> image::RgbaImage {
+        image::RgbaImage::from_fn(100, 100, |x, y| match (x < 50, y < 50) {
+            (true, true) => image::Rgba([255, 0, 0, 255]),
+            (false, true) => image::Rgba([0, 255, 0, 255]),
+            (true, false) => image::Rgba([0, 0, 255, 255]),
+            (false, false) => image::Rgba([255, 255, 255, 255]),
+        })
+    }
+
+    #[test]
+    fn el_recorte_en_memoria_devuelve_el_pedazo_pedido() {
+        let region = Region {
+            x: 50,
+            y: 0,
+            ancho: 30,
+            alto: 20,
+        };
+        let recorte = recorte_de_imagen(&cuadrantes(), region).expect("recortar");
+        assert_eq!(recorte.dimensions(), (30, 20));
+        assert_eq!(*recorte.get_pixel(0, 0), image::Rgba([0, 255, 0, 255]));
+    }
+
+    #[test]
+    fn el_recorte_en_memoria_de_una_region_fuera_de_la_imagen_es_un_error() {
+        let region = Region {
+            x: 500,
+            y: 500,
+            ancho: 30,
+            alto: 20,
+        };
+        let error = recorte_de_imagen(&cuadrantes(), region).unwrap_err();
+        assert!(error.contains("fuera de la imagen"), "{error}");
+    }
+
+    #[test]
+    fn el_recorte_desde_archivo_lee_el_png_y_devuelve_la_region() {
+        let dir = std::env::temp_dir().join(format!("vsk-shot-recorte-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("crear el directorio");
+        let origen = dir.join("origen.png");
+        cuadrantes().save(&origen).expect("guardar el origen");
+
+        let region = Region {
+            x: 0,
+            y: 50,
+            ancho: 40,
+            alto: 10,
+        };
+        let recorte = recorte(&origen, region).expect("recortar");
+        assert_eq!(recorte.dimensions(), (40, 10));
+        assert_eq!(*recorte.get_pixel(0, 0), image::Rgba([0, 0, 255, 255]));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn el_recorte_desde_archivo_con_una_ruta_inexistente_nombra_la_ruta() {
+        let ruta = std::env::temp_dir().join("vsk-shot-no-existe-jamas.png");
+        let region = Region {
+            x: 0,
+            y: 0,
+            ancho: 10,
+            alto: 10,
+        };
+        let error = recorte(&ruta, region).unwrap_err();
+        assert!(error.contains("vsk-shot-no-existe-jamas.png"), "{error}");
+    }
 }
