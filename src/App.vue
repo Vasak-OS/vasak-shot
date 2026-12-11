@@ -9,6 +9,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { open } from '@tauri-apps/plugin-shell';
 import { useI18n } from '@vasakgroup/tauri-plugin-i18n';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import BarraDeAnotacion from '@/components/BarraDeAnotacion.vue';
@@ -17,6 +18,7 @@ import CapaDeAnotaciones from '@/components/CapaDeAnotaciones.vue';
 import ConfirmarSubida from '@/components/ConfirmarSubida.vue';
 import Lupa from '@/components/Lupa.vue';
 import PanelPreferencias from '@/components/PanelPreferencias.vue';
+import ResultadoQr from '@/components/ResultadoQr.vue';
 import Tiradores from '@/components/Tiradores.vue';
 import {
 	type Anotacion,
@@ -38,6 +40,7 @@ import {
 	type Guardado,
 	POR_OMISION,
 } from '@/tools/preferencias';
+import { enlaceNormalizado } from '@/tools/qr';
 import {
 	ajustar,
 	comoRegion,
@@ -169,6 +172,15 @@ const errorPanel = ref('');
  * guarda y copia en esta máquina. Ver `ConfirmarSubida`.
  */
 const confirmandoSubida = ref(false);
+
+/**
+ * Lo que leyó el escáner de QR, o `null` si no se está mostrando.
+ *
+ * Una lista vacía y `null` no son lo mismo: vacía es «se escaneó y no había
+ * ningún QR» —el panel lo dice—, y `null` es que el panel está cerrado. Ver
+ * `ResultadoQr`.
+ */
+const resultadoQr = ref<string[] | null>(null);
 
 /** El tamaño de esta pantalla, que es el límite de todo lo que se puede elegir. */
 const pantalla = computed(() => lienzo.value?.salida ?? { ancho: 0, alto: 0 });
@@ -449,6 +461,14 @@ function teclaDeUnModoAbierto(evento: KeyboardEvent): boolean {
 		return true;
 	}
 
+	// Con el resultado del QR a la vista, Escape lo cierra y el resto no toca la
+	// ventana: que Intro guarde la captura mientras se está leyendo un código
+	// sería cerrar de golpe lo que se vino a mirar.
+	if (resultadoQr.value !== null) {
+		if (evento.key === 'Escape') resultadoQr.value = null;
+		return true;
+	}
+
 	return false;
 }
 
@@ -660,6 +680,65 @@ async function subir() {
 	} catch (e) {
 		error.value = String(e);
 		trabajando.value = false;
+	}
+}
+
+/**
+ * Lee los QR de la región elegida y abre el panel con lo que haya.
+ *
+ * Decodifica en el backend, local: los píxeles no salen de la máquina. No cierra
+ * la ventana —a diferencia de guardar o copiar—: el resultado es algo que hay
+ * que leer, y la ventana se queda hasta que la persona lo cierra o actúa.
+ */
+async function escanearQr() {
+	const r = aEntregar.value;
+	if (!r || trabajando.value) return;
+	trabajando.value = true;
+	// Cada acción de QR arranca sin el aviso ni el error de la anterior: los dos
+	// banners comparten lugar, así que un «copiada» viejo quedaría abajo de un
+	// error nuevo.
+	aviso.value = '';
+	error.value = '';
+	try {
+		resultadoQr.value = await invoke<string[]>('escanear_qr', { region: r });
+	} catch (e) {
+		error.value = String(e);
+	} finally {
+		trabajando.value = false;
+	}
+}
+
+/** Copia al portapapeles un texto leído de un QR. */
+async function copiarTextoQr(texto: string) {
+	aviso.value = '';
+	error.value = '';
+	try {
+		await invoke('copiar_texto', { texto });
+		aviso.value = t('shot.copiada');
+	} catch (e) {
+		error.value = String(e);
+	}
+}
+
+/**
+ * Abre un enlace de un QR en el navegador, sólo con un clic explícito.
+ *
+ * `ResultadoQr` ya filtró a `http`/`https`, y abrir nunca pasa solo: es la
+ * única acción que sale de esta máquina, así que la decide la persona. Se
+ * abre el href **normalizado** —no el texto crudo—: `esEnlace` acepta un QR con
+ * espacios o el esquema en mayúsculas, pero el scope del plugin-shell los
+ * rechaza, así que abrir el crudo fallaría en silencio. `enlaceNormalizado`
+ * también vuelve a filtrar el esquema acá, como defensa en profundidad.
+ */
+async function abrirEnlaceQr(enlace: string) {
+	const url = enlaceNormalizado(enlace);
+	if (!url) return;
+	aviso.value = '';
+	error.value = '';
+	try {
+		await open(url);
+	} catch (e) {
+		error.value = String(e);
 	}
 }
 
@@ -912,6 +991,14 @@ const estilo = computed(() => {
 			@cancelar="confirmandoSubida = false"
 		/>
 
+		<ResultadoQr
+			v-if="resultadoQr !== null"
+			:textos="resultadoQr"
+			@cerrar="resultadoQr = null"
+			@copiar="copiarTextoQr"
+			@abrir="abrirEnlaceQr"
+		/>
+
 		<PanelPreferencias
 			v-if="panel"
 			:ajustes="ajustes"
@@ -956,6 +1043,16 @@ const estilo = computed(() => {
 				@click="confirmandoSubida = true"
 			>
 				{{ t('shot.subir') }}
+			</button>
+			<!-- Leer un QR de la zona elegida. Sin atajo: no es una de las
+			     acciones de siempre y no hace falta que esté a una tecla. -->
+			<button
+				type="button"
+				class="rounded-corner px-3 py-1.5 text-sm text-tx-main hover:bg-ui-surface disabled:opacity-50"
+				:disabled="trabajando"
+				@click="escanearQr()"
+			>
+				{{ t('shot.qr') }}
 			</button>
 			<span class="h-5 w-px bg-ui-border"></span>
 			<button

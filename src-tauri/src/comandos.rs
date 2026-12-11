@@ -6,6 +6,7 @@ use crate::captura::{self, Monitor, Region, Salida};
 use crate::destino;
 use crate::pantalla::Copia;
 use crate::preferencias::{self as prefs, AlSoltar};
+use crate::qr;
 use crate::subida::{self, Destino};
 use crate::ventanas::Ventana;
 use std::path::PathBuf;
@@ -399,12 +400,13 @@ fn fuente_de(elegida: Region, geo: Geometria, escala: (f64, f64), copias: &[Copi
     }
 }
 
-/// Recorta lo elegido y lo deja en `destino`.
+/// Los píxeles de la región elegida, en memoria.
 ///
-/// Todos los comandos pasan por acá: `guardar`, `copiar` y `guardar_y_copiar`. Que
-/// sea uno solo es a propósito — cuando la traducción faltaba, faltaba en los tres
-/// y había que arreglarla tres veces.
-fn recortar_en(destino: &std::path::Path, elegida: Region) -> Result<(), String> {
+/// La traducción de la selección a píxeles de la captura —qué fuente, qué
+/// recorte— vive acá, en un solo lugar: `recortar_en` la guarda en disco y el
+/// escáner de QR la decodifica sin tocar el disco. Que sea una sola cuenta es a
+/// propósito: cuando la traducción faltaba, faltaba en los dos caminos.
+fn recorte_de(elegida: Region) -> Result<image::RgbaImage, String> {
     let guardia = pendiente()
         .lock()
         .map_err(|_| "el estado de la captura quedó envenenado".to_string())?;
@@ -431,10 +433,28 @@ fn recortar_en(destino: &std::path::Path, elegida: Region) -> Result<(), String>
                 .nativos
                 .as_ref()
                 .ok_or_else(|| "esa pantalla no guardó sus píxeles".to_string())?;
-            captura::recortar_imagen(nativos, region, destino)
+            captura::recorte_de_imagen(nativos, region)
         }
-        Fuente::Compuesta { region } => captura::recortar(&c.ruta, region, destino),
+        Fuente::Compuesta { region } => captura::recorte(&c.ruta, region),
     }
+}
+
+/// Recorta lo elegido y lo deja en `destino`.
+///
+/// Todos los comandos pasan por acá: `guardar`, `copiar` y `guardar_y_copiar`. Que
+/// sea uno solo es a propósito — cuando la traducción faltaba, faltaba en los tres
+/// y había que arreglarla tres veces.
+fn recortar_en(destino: &std::path::Path, elegida: Region) -> Result<(), String> {
+    let recorte = recorte_de(elegida)?;
+
+    if let Some(padre) = destino.parent() {
+        std::fs::create_dir_all(padre)
+            .map_err(|e| format!("no se pudo crear {}: {e}", padre.display()))?;
+    }
+
+    recorte
+        .save(destino)
+        .map_err(|e| format!("no se pudo guardar {}: {e}", destino.display()))
 }
 
 /// Las preferencias, más la carpeta que de verdad se está usando.
@@ -619,6 +639,47 @@ pub fn copiar(region: Region) -> Result<(), String> {
     let resultado = captura::copiar_al_portapapeles(&temporal);
     let _ = std::fs::remove_file(&temporal);
     resultado
+}
+
+/// El recorte y la decodificación, en función aparte para poder probarla.
+///
+/// El comando la llama desde un hilo de bloqueo; la prueba la llama directo, sin
+/// montar un runtime.
+fn escanear(region: Region) -> Result<Vec<String>, String> {
+    let recorte = recorte_de(region)?;
+    Ok(qr::decodificar(&recorte))
+}
+
+/// Lee los códigos QR que haya en la región elegida, sin tocar el disco.
+///
+/// Decodifica **localmente** —ver `qr`—: los píxeles no salen de la máquina. El
+/// recorte no se guarda en ningún archivo; se decodifica en memoria y se tira.
+///
+/// Devuelve el texto de cada código, y una lista vacía cuando no había ninguno:
+/// eso no es un error, así que el frontend puede distinguir «no leí nada» de «la
+/// selección quedó fuera de la imagen», que sí lo es. El texto se entrega tal
+/// cual, sin abrirlo ni ejecutarlo: qué hacer con un enlace o una orden de wifi
+/// lo decide quien mira.
+///
+/// **Async y fuera del hilo principal**, como `imagen`: recortar (que puede leer
+/// el PNG compuesto del disco), pasar a luma y detectar el QR tardan, y ese hilo
+/// es también el que atiende la ventana del selector. Un `await` en el frontend
+/// no mueve el trabajo solo; `spawn_blocking` sí.
+#[tauri::command]
+pub async fn escanear_qr(region: Region) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || escanear(region))
+        .await
+        .map_err(|e| format!("el escaneo del QR no llegó a terminar: {e}"))?
+}
+
+/// Copia un texto al portapapeles.
+///
+/// Por el mismo `wl-copy` que el resto —el portapapeles de Tauri no sirve bajo
+/// la capa del compositor—, y para el texto que el escáner de QR acaba de leer.
+/// El frontend ya tiene el texto; esto sólo lo deja en el portapapeles.
+#[tauri::command]
+pub fn copiar_texto(texto: String) -> Result<(), String> {
+    captura::copiar_texto_al_portapapeles(&texto)
 }
 
 /// Los textos del aviso, tal como el frontend los tradujo.
@@ -1088,5 +1149,67 @@ mod pruebas {
         let ruta = std::env::temp_dir().join("vasak-shot-que-no-existe-jamas.png");
         let e = leer_el_png(&ruta).expect_err("leer un archivo que no existe tiene que fallar");
         assert!(e.contains("vasak-shot-que-no-existe-jamas.png"), "{e}");
+    }
+
+    /// El escáner de QR de punta a punta sobre el estado de la captura.
+    ///
+    /// Todo en **un** test a propósito: `pendiente()` es un estático del proceso y
+    /// varios tests que lo mutaran en paralelo se pisarían entre sí.
+    #[test]
+    fn escanear_lee_el_codigo_de_la_captura_recordada() {
+        // Sin captura recordada no hay nada que leer, y el error lo dice.
+        let region = Region {
+            x: 0,
+            y: 0,
+            ancho: 100_000,
+            alto: 100_000,
+        };
+        if let Ok(mut guardia) = pendiente().lock() {
+            *guardia = None;
+        }
+        let error = escanear(region).expect_err("sin captura tiene que fallar");
+        assert!(error.contains("ninguna captura"), "{error}");
+
+        // Con la captura, la región que lo cubre todo devuelve el texto del QR.
+        let bytes = include_bytes!("../tests/fixtures/qr-vasakos.png");
+        let dir = std::env::temp_dir().join(format!("vsk-shot-qr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("crear el directorio");
+        let ruta = dir.join("captura.png");
+        std::fs::write(&ruta, bytes).expect("escribir el fixture");
+        let (ancho, alto) = image::load_from_memory(bytes)
+            .unwrap()
+            .into_rgba8()
+            .dimensions();
+
+        recordar(captura::Captura {
+            ruta,
+            ancho,
+            alto,
+            copias: Vec::new(),
+        });
+        let todo = Region {
+            x: 0,
+            y: 0,
+            ancho: ancho as i32,
+            alto: alto as i32,
+        };
+        assert_eq!(
+            escanear(todo).expect("escanear"),
+            vec!["https://vasak.net.ar/".to_string()]
+        );
+
+        // Una región fuera de la imagen es un error, no «no encontré nada».
+        let fuera = Region {
+            x: ancho as i32 + 50,
+            y: 0,
+            ancho: 10,
+            alto: 10,
+        };
+        assert!(escanear(fuera).is_err());
+
+        if let Ok(mut guardia) = pendiente().lock() {
+            *guardia = None;
+        }
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
