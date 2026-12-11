@@ -40,6 +40,7 @@ import {
 	type Guardado,
 	POR_OMISION,
 } from '@/tools/preferencias';
+import { esEnlace } from '@/tools/qr';
 import {
 	ajustar,
 	comoRegion,
@@ -717,9 +718,13 @@ async function copiarTextoQr(texto: string) {
  * Abre un enlace de un QR en el navegador, sólo con un clic explícito.
  *
  * `ResultadoQr` ya filtró a `http`/`https`, y abrir nunca pasa solo: es la
- * única acción que sale de esta máquina, así que la decide la persona.
+ * única acción que sale de esta máquina, así que la decide la persona. Se
+ * vuelve a chequear acá —defensa en profundidad— para que el único control de
+ * esquema no dependa de un `v-if` del template: un refactor que lo mueva no
+ * puede terminar abriendo un `javascript:` o un `file:`.
  */
 async function abrirEnlaceQr(enlace: string) {
+	if (!esEnlace(enlace)) return;
 	try {
 		await open(enlace);
 	} catch (e) {
