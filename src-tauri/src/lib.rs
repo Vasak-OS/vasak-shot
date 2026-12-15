@@ -348,6 +348,10 @@ pub fn run() {
         .plugin(tauri_plugin_config_manager::init())
         .plugin(tauri_plugin_vicons::init())
         .plugin(tauri_plugin_shell::init())
+        // Conectar a una red WiFi leída de un QR. El plugin arma la conexión de
+        // NetworkManager por D-Bus con valores tipados: el SSID y la clave que
+        // trae el código nunca pasan por una shell.
+        .plugin(tauri_plugin_network_manager::init())
         .invoke_handler(tauri::generate_handler![
             comandos::lienzo,
             comandos::imagen,

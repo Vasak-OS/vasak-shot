@@ -14,6 +14,7 @@
     "core:window:allow-close",
     "core:webview:allow-internal-toggle-devtools",
     "shell:allow-open",
+    "network-manager:allow-connect-to-wifi",
     "vicons:default",
     "config-manager:default",
     "vsk-contextual-menu:default",

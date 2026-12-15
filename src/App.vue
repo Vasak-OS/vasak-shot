@@ -10,6 +10,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-shell';
+import { connectToWifi, WiFiSecurityType } from '@vasakgroup/plugin-network-manager';
 import { useI18n } from '@vasakgroup/tauri-plugin-i18n';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import BarraDeAnotacion from '@/components/BarraDeAnotacion.vue';
@@ -40,7 +41,7 @@ import {
 	type Guardado,
 	POR_OMISION,
 } from '@/tools/preferencias';
-import { enlaceNormalizado } from '@/tools/qr';
+import { enlaceNormalizado, type RedWifi, type SeguridadWifi } from '@/tools/qr';
 import {
 	ajustar,
 	comoRegion,
@@ -723,8 +724,8 @@ async function copiarTextoQr(texto: string) {
 /**
  * Abre un enlace de un QR en el navegador, sólo con un clic explícito.
  *
- * `ResultadoQr` ya filtró a `http`/`https`, y abrir nunca pasa solo: es la
- * única acción que sale de esta máquina, así que la decide la persona. Se
+ * `ResultadoQr` ya filtró a `http`/`https`, y abrir nunca pasa solo: es una de
+ * las acciones que salen de esta máquina, así que la decide la persona. Se
  * abre el href **normalizado** —no el texto crudo—: `esEnlace` acepta un QR con
  * espacios o el esquema en mayúsculas, pero el scope del plugin-shell los
  * rechaza, así que abrir el crudo fallaría en silencio. `enlaceNormalizado`
@@ -738,6 +739,43 @@ async function abrirEnlaceQr(enlace: string) {
 	try {
 		await open(url);
 	} catch (e) {
+		error.value = String(e);
+	}
+}
+
+/**
+ * Del tipo de seguridad que entendemos al `enum` del plugin de red. Los valores
+ * de cadena coinciden, pero el `enum` es el tipo que `connectToWifi` pide.
+ */
+const SEGURIDAD_A_PLUGIN: Record<SeguridadWifi, WiFiSecurityType> = {
+	none: WiFiSecurityType.NONE,
+	wep: WiFiSecurityType.WEP,
+	'wpa-psk': WiFiSecurityType.WPA_PSK,
+	'wpa3-psk': WiFiSecurityType.WPA3_PSK,
+};
+
+/**
+ * Conecta a una red WiFi leída de un QR, sólo con un clic explícito.
+ *
+ * `ResultadoQr` ya mostró el nombre y la seguridad; conectarse nunca pasa solo,
+ * igual que abrir un enlace. El SSID y la clave que vinieron en el código son
+ * dato ajeno: van al plugin de red como **valores tipados** —nunca por una
+ * shell ni un argumento de `nmcli`—, y el plugin arma la conexión de
+ * NetworkManager por D-Bus. Una red abierta (`clave === null`) no manda clave.
+ */
+async function conectarWifi(red: RedWifi) {
+	aviso.value = '';
+	error.value = '';
+	aviso.value = t('shot.qrConectando');
+	try {
+		await connectToWifi({
+			ssid: red.ssid,
+			password: red.clave ?? undefined,
+			securityType: SEGURIDAD_A_PLUGIN[red.seguridad],
+		});
+		aviso.value = t('shot.qrConectado');
+	} catch (e) {
+		aviso.value = '';
 		error.value = String(e);
 	}
 }
@@ -997,6 +1035,7 @@ const estilo = computed(() => {
 			@cerrar="resultadoQr = null"
 			@copiar="copiarTextoQr"
 			@abrir="abrirEnlaceQr"
+			@conectar="conectarWifi"
 		/>
 
 		<PanelPreferencias
