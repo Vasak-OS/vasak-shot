@@ -67,10 +67,12 @@ shot:
   qrWifiRed: Red WiFi
   qrWifiAbierta: Abierta
   qrWifiOculta: Oculta
+  qrWifiInvalida: Código de red WiFi ilegible
+  qrWifiOcultaNoDisponible: Las redes ocultas todavía no se pueden conectar desde acá.
   qrConectar: Conectar
   qrWifiAviso: Esta red venía en el código. Si te conectás, tu tráfico pasa por ella; hacelo sólo si confiás.
-  qrConectando: Conectando a la red…
-  qrConectado: Conectado a la red
+  qrConectando: Enviando el pedido de conexión…
+  qrConexionPedida: Se envió el pedido de conexión
   subir: Subir
   subirTitulo: Subir la captura
   subirA: Dirección para subir

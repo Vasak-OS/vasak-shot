@@ -183,6 +183,16 @@ const confirmandoSubida = ref(false);
  */
 const resultadoQr = ref<string[] | null>(null);
 
+/**
+ * Si hay un pedido de conexión WiFi en curso.
+ *
+ * Mientras está en `true` el botón «Conectar» queda deshabilitado y
+ * `conectarWifi` ignora pedidos nuevos: dos clics encimados mezclarían el
+ * resultado de uno con el del otro —uno falla, el otro resuelve— y dejarían un
+ * aviso que no corresponde.
+ */
+const conectandoWifi = ref(false);
+
 /** El tamaño de esta pantalla, que es el límite de todo lo que se puede elegir. */
 const pantalla = computed(() => lienzo.value?.salida ?? { ancho: 0, alto: 0 });
 
@@ -762,8 +772,18 @@ const SEGURIDAD_A_PLUGIN: Record<SeguridadWifi, WiFiSecurityType> = {
  * dato ajeno: van al plugin de red como **valores tipados** —nunca por una
  * shell ni un argumento de `nmcli`—, y el plugin arma la conexión de
  * NetworkManager por D-Bus. Una red abierta (`clave === null`) no manda clave.
+ *
+ * El plugin resuelve cuando NetworkManager **aceptó** el pedido y encoló la
+ * activación, no cuando la red ya está conectada: la activación puede fallar
+ * después. Por eso el aviso dice que el pedido se envió, no que se logró la
+ * conexión —prometer «conectado» sería mentir cuando todavía puede fallar—.
+ *
+ * Un segundo clic mientras el pedido está en curso se ignora: sin eso, el
+ * resultado de un pedido pisaría el del otro.
  */
 async function conectarWifi(red: RedWifi) {
+	if (conectandoWifi.value) return;
+	conectandoWifi.value = true;
 	aviso.value = '';
 	error.value = '';
 	aviso.value = t('shot.qrConectando');
@@ -773,10 +793,12 @@ async function conectarWifi(red: RedWifi) {
 			password: red.clave ?? undefined,
 			securityType: SEGURIDAD_A_PLUGIN[red.seguridad],
 		});
-		aviso.value = t('shot.qrConectado');
+		aviso.value = t('shot.qrConexionPedida');
 	} catch (e) {
 		aviso.value = '';
 		error.value = String(e);
+	} finally {
+		conectandoWifi.value = false;
 	}
 }
 
@@ -1032,6 +1054,7 @@ const estilo = computed(() => {
 		<ResultadoQr
 			v-if="resultadoQr !== null"
 			:textos="resultadoQr"
+			:conectando="conectandoWifi"
 			@cerrar="resultadoQr = null"
 			@copiar="copiarTextoQr"
 			@abrir="abrirEnlaceQr"

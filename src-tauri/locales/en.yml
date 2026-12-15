@@ -57,10 +57,12 @@ shot:
   qrWifiRed: WiFi network
   qrWifiAbierta: Open
   qrWifiOculta: Hidden
+  qrWifiInvalida: Unreadable WiFi network code
+  qrWifiOcultaNoDisponible: Hidden networks can't be connected from here yet.
   qrConectar: Connect
   qrWifiAviso: This network came from the code. If you connect, your traffic goes through it, so only do so if you trust it.
-  qrConectando: Connecting to the network…
-  qrConectado: Connected to the network
+  qrConectando: Sending the connection request…
+  qrConexionPedida: Connection request sent
   subir: Upload
   subirTitulo: Upload the screenshot
   subirA: Address to upload to

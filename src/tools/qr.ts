@@ -124,17 +124,40 @@ function partirClaveValor(campo: string): [string, string] | null {
 }
 
 /**
+ * Si la comilla final de un valor está escapada, según la **paridad** de las
+ * barras invertidas que la preceden.
+ *
+ * `\"` escapa la comilla, pero `\\"` es una barra literal seguida de una comilla
+ * que **sí** cierra, y `\\\"` es barra literal más comilla escapada. Lo decide
+ * cuántas barras seguidas hay justo antes de la comilla: un número **impar** la
+ * escapa; **par** —cero incluido— la deja cerrando de verdad. Mirar sólo los dos
+ * últimos caracteres (`\"`) se equivoca con `\\"`, que es el caso de un SSID
+ * terminado en barra.
+ */
+function comillaFinalEscapada(valor: string): boolean {
+	let barras = 0;
+	for (let i = valor.length - 2; i >= 0 && valor[i] === '\\'; i--) barras++;
+	return barras % 2 === 1;
+}
+
+/**
  * El valor de un campo, sin las comillas de envoltura y con los escapes
  * deshechos.
  *
  * Algunos generadores encierran el SSID entre comillas —para dejar claro que un
  * valor que parece hexadecimal es texto literal—, así que un par de comillas que
- * envuelve todo el valor se quita. Una comilla final **escapada** (`\"`) no
- * cierra nada, así que no se la trata como envoltura.
+ * envuelve todo el valor se quita. Una comilla final **escapada** no cierra
+ * nada, así que no se la trata como envoltura; la paridad de las barras de
+ * antes es la que dice si lo está (ver `comillaFinalEscapada`).
  */
 function valorDesescapado(bruto: string): string {
 	let valor = bruto;
-	if (valor.length >= 2 && valor.startsWith('"') && valor.endsWith('"') && !valor.endsWith('\\"')) {
+	if (
+		valor.length >= 2 &&
+		valor.startsWith('"') &&
+		valor.endsWith('"') &&
+		!comillaFinalEscapada(valor)
+	) {
 		valor = valor.slice(1, -1);
 	}
 	return desescapar(valor);
@@ -227,4 +250,16 @@ export function parsearWifi(texto: string): RedWifi | null {
 /** Si el texto de un QR describe una red WiFi a la que ofrecer conectarse. */
 export function esWifi(texto: string): boolean {
 	return parsearWifi(texto) !== null;
+}
+
+/**
+ * Si el texto **arranca** con el prefijo `WIFI:`, parsee o no.
+ *
+ * Es distinto de `esWifi`: un `WIFI:` roto o con el SSID vacío parece una red
+ * pero no describe ninguna. La diferencia importa para no mostrar como texto
+ * crudo un `WIFI:` que no parseó —ese texto lleva la clave en claro—: se sabe
+ * que **era** una red aunque no se la pueda usar.
+ */
+export function pareceWifi(texto: string): boolean {
+	return /^\s*wifi:/i.test(texto);
 }

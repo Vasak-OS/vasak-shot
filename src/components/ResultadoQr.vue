@@ -16,11 +16,11 @@
  */
 import { useI18n } from '@vasakgroup/tauri-plugin-i18n';
 import { computed } from 'vue';
-import { esEnlace, parsearWifi, type RedWifi, type SeguridadWifi } from '@/tools/qr';
+import { esEnlace, pareceWifi, parsearWifi, type RedWifi, type SeguridadWifi } from '@/tools/qr';
 
 const { t } = useI18n();
 
-const props = defineProps<{ textos: string[] }>();
+const props = defineProps<{ textos: string[]; conectando?: boolean }>();
 const emitir = defineEmits<{
 	cerrar: [];
 	copiar: [texto: string];
@@ -29,13 +29,17 @@ const emitir = defineEmits<{
 }>();
 
 /**
- * Cada código leído junto con la red que describe, si describe una.
+ * Cada código leído junto con la red que describe, y si al menos **parecía** una
+ * red (empezaba con `WIFI:`).
  *
  * Se parsea una vez acá y no en el template: así el `v-for` se queda con
  * mostrar, y un QR de WiFi se distingue de uno de texto sin volver a analizarlo
- * en cada acción.
+ * en cada acción. `pareceWifi` sin `wifi` es un `WIFI:` que no parseó —SSID
+ * vacío, campos rotos—: no se muestra su texto crudo, que lleva la clave.
  */
-const entradas = computed(() => props.textos.map((texto) => ({ texto, wifi: parsearWifi(texto) })));
+const entradas = computed(() =>
+	props.textos.map((texto) => ({ texto, wifi: parsearWifi(texto), pareceWifi: pareceWifi(texto) }))
+);
 
 /** Si alguno es un enlace, el aviso de cuidado tiene sentido. */
 const hayEnlace = computed(() => props.textos.some(esEnlace));
@@ -97,16 +101,37 @@ function etiquetaSeguridad(seguridad: SeguridadWifi): string {
 						{{ etiquetaSeguridad(entrada.wifi.seguridad) }}
 						<span v-if="entrada.wifi.oculta"> · {{ t('shot.qrWifiOculta') }}</span>
 					</p>
-					<div class="mt-2 flex items-center justify-end">
+					<!-- Una red oculta no se puede conectar desde acá todavía: el plugin
+					     de red no sabe marcarla como oculta, y sin eso NetworkManager no
+					     la encuentra. Se dice así —no disponible— en vez de ofrecer un
+					     «Conectar» que se quedaría buscando una red que nunca aparece. -->
+					<p v-if="entrada.wifi.oculta" class="mt-2 text-tx-muted text-xs">
+						{{ t('shot.qrWifiOcultaNoDisponible') }}
+					</p>
+					<div v-else class="mt-2 flex items-center justify-end">
 						<!-- Conectarse nunca pasa solo: es la decisión de la persona,
-						     con la red a la vista, igual que abrir un enlace. -->
+						     con la red a la vista, igual que abrir un enlace. Se
+						     deshabilita mientras hay un pedido en curso para que dos
+						     clics no mezclen el resultado de uno con el del otro. -->
 						<button
 							type="button"
-							class="rounded-corner bg-primary px-2.5 py-1 font-medium text-sm text-tx-on-primary hover:brightness-110"
+							class="rounded-corner bg-primary px-2.5 py-1 font-medium text-sm text-tx-on-primary hover:brightness-110 disabled:opacity-50"
+							:disabled="props.conectando"
 							@click="emitir('conectar', entrada.wifi)"
 						>
 							{{ t('shot.qrConectar') }}
 						</button>
+					</div>
+				</template>
+
+				<!-- Un `WIFI:` que no parseó —SSID vacío, campos rotos—: parecía una
+				     red pero no se la puede usar. NO se muestra su texto crudo, que
+				     lleva la clave en claro; se dice que el código es ilegible y no se
+				     ofrece conectar. -->
+				<template v-else-if="entrada.pareceWifi">
+					<div class="flex items-baseline justify-between gap-2">
+						<p class="text-tx-muted text-sm">{{ t('shot.qrWifiInvalida') }}</p>
+						<span class="shrink-0 text-tx-muted text-xs">{{ t('shot.qrWifiRed') }}</span>
 					</div>
 				</template>
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { enlaceNormalizado, esEnlace, esWifi, parsearWifi } from '@/tools/qr';
+import { enlaceNormalizado, esEnlace, esWifi, pareceWifi, parsearWifi } from '@/tools/qr';
 
 describe('esEnlace', () => {
 	test('ofrece abrir un enlace http o https', () => {
@@ -124,6 +124,18 @@ describe('parsearWifi', () => {
 		expect(parsearWifi('WIFI:S:"ab\\";T:WPA;P:x;;')?.ssid).toBe('"ab"');
 	});
 
+	test('una barra literal antes de la comilla final no la escapa: cierra la envoltura del SSID', () => {
+		expect(parsearWifi(String.raw`WIFI:S:"office\\";T:WPA;P:x;;`)?.ssid).toBe('office\\');
+	});
+
+	test('la paridad de barras también aplica a la clave entre comillas', () => {
+		expect(parsearWifi(String.raw`WIFI:S:x;T:WPA;P:"pass\\";;`)?.clave).toBe('pass\\');
+	});
+
+	test('con tres barras antes de la comilla final (impar) la comilla queda escapada', () => {
+		expect(parsearWifi(String.raw`WIFI:S:"ab\\\";T:WPA;P:x;;`)?.ssid).toBe('"ab\\"');
+	});
+
 	test('mapea el tipo de seguridad', () => {
 		const t = (tipo: string, p = 'k') => parsearWifi(`WIFI:S:r;T:${tipo};P:${p};;`)?.seguridad;
 		expect(t('wep')).toBe('wep');
@@ -220,5 +232,28 @@ describe('esWifi', () => {
 
 	test('es falso para un WIFI: sin SSID', () => {
 		expect(esWifi('WIFI:S:;;')).toBe(false);
+	});
+});
+
+describe('pareceWifi', () => {
+	test('es verdadero para un WIFI: válido', () => {
+		expect(pareceWifi('WIFI:S:MiRed;T:WPA;P:clave;;')).toBe(true);
+	});
+
+	test('ignora mayúsculas y espacios al inicio', () => {
+		expect(pareceWifi('wifi:S:x;;')).toBe(true);
+		expect(pareceWifi('  WiFi:S:x;;')).toBe(true);
+	});
+
+	test('un WIFI: con SSID vacío parece red pero no se puede parsear, para no mostrar su clave en claro', () => {
+		const texto = 'WIFI:S:;T:WPA;P:example-password;;';
+		expect(pareceWifi(texto)).toBe(true);
+		expect(parsearWifi(texto)).toBeNull();
+	});
+
+	test('es falso para enlaces, texto plano y cadena vacía', () => {
+		expect(pareceWifi('https://vasak.net.ar/')).toBe(false);
+		expect(pareceWifi('hola')).toBe(false);
+		expect(pareceWifi('')).toBe(false);
 	});
 });
