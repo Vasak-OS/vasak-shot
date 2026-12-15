@@ -10,6 +10,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-shell';
+import { connectToWifi, WiFiSecurityType } from '@vasakgroup/plugin-network-manager';
 import { useI18n } from '@vasakgroup/tauri-plugin-i18n';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import BarraDeAnotacion from '@/components/BarraDeAnotacion.vue';
@@ -40,7 +41,7 @@ import {
 	type Guardado,
 	POR_OMISION,
 } from '@/tools/preferencias';
-import { enlaceNormalizado } from '@/tools/qr';
+import { enlaceNormalizado, type RedWifi, type SeguridadWifi } from '@/tools/qr';
 import {
 	ajustar,
 	comoRegion,
@@ -181,6 +182,16 @@ const confirmandoSubida = ref(false);
  * `ResultadoQr`.
  */
 const resultadoQr = ref<string[] | null>(null);
+
+/**
+ * Si hay un pedido de conexión WiFi en curso.
+ *
+ * Mientras está en `true` el botón «Conectar» queda deshabilitado y
+ * `conectarWifi` ignora pedidos nuevos: dos clics encimados mezclarían el
+ * resultado de uno con el del otro —uno falla, el otro resuelve— y dejarían un
+ * aviso que no corresponde.
+ */
+const conectandoWifi = ref(false);
 
 /** El tamaño de esta pantalla, que es el límite de todo lo que se puede elegir. */
 const pantalla = computed(() => lienzo.value?.salida ?? { ancho: 0, alto: 0 });
@@ -723,8 +734,8 @@ async function copiarTextoQr(texto: string) {
 /**
  * Abre un enlace de un QR en el navegador, sólo con un clic explícito.
  *
- * `ResultadoQr` ya filtró a `http`/`https`, y abrir nunca pasa solo: es la
- * única acción que sale de esta máquina, así que la decide la persona. Se
+ * `ResultadoQr` ya filtró a `http`/`https`, y abrir nunca pasa solo: es una de
+ * las acciones que salen de esta máquina, así que la decide la persona. Se
  * abre el href **normalizado** —no el texto crudo—: `esEnlace` acepta un QR con
  * espacios o el esquema en mayúsculas, pero el scope del plugin-shell los
  * rechaza, así que abrir el crudo fallaría en silencio. `enlaceNormalizado`
@@ -739,6 +750,55 @@ async function abrirEnlaceQr(enlace: string) {
 		await open(url);
 	} catch (e) {
 		error.value = String(e);
+	}
+}
+
+/**
+ * Del tipo de seguridad que entendemos al `enum` del plugin de red. Los valores
+ * de cadena coinciden, pero el `enum` es el tipo que `connectToWifi` pide.
+ */
+const SEGURIDAD_A_PLUGIN: Record<SeguridadWifi, WiFiSecurityType> = {
+	none: WiFiSecurityType.NONE,
+	wep: WiFiSecurityType.WEP,
+	'wpa-psk': WiFiSecurityType.WPA_PSK,
+	'wpa3-psk': WiFiSecurityType.WPA3_PSK,
+};
+
+/**
+ * Conecta a una red WiFi leída de un QR, sólo con un clic explícito.
+ *
+ * `ResultadoQr` ya mostró el nombre y la seguridad; conectarse nunca pasa solo,
+ * igual que abrir un enlace. El SSID y la clave que vinieron en el código son
+ * dato ajeno: van al plugin de red como **valores tipados** —nunca por una
+ * shell ni un argumento de `nmcli`—, y el plugin arma la conexión de
+ * NetworkManager por D-Bus. Una red abierta (`clave === null`) no manda clave.
+ *
+ * El plugin resuelve cuando NetworkManager **aceptó** el pedido y encoló la
+ * activación, no cuando la red ya está conectada: la activación puede fallar
+ * después. Por eso el aviso dice que el pedido se envió, no que se logró la
+ * conexión —prometer «conectado» sería mentir cuando todavía puede fallar—.
+ *
+ * Un segundo clic mientras el pedido está en curso se ignora: sin eso, el
+ * resultado de un pedido pisaría el del otro.
+ */
+async function conectarWifi(red: RedWifi) {
+	if (conectandoWifi.value) return;
+	conectandoWifi.value = true;
+	aviso.value = '';
+	error.value = '';
+	aviso.value = t('shot.qrConectando');
+	try {
+		await connectToWifi({
+			ssid: red.ssid,
+			password: red.clave ?? undefined,
+			securityType: SEGURIDAD_A_PLUGIN[red.seguridad],
+		});
+		aviso.value = t('shot.qrConexionPedida');
+	} catch (e) {
+		aviso.value = '';
+		error.value = String(e);
+	} finally {
+		conectandoWifi.value = false;
 	}
 }
 
@@ -994,9 +1054,11 @@ const estilo = computed(() => {
 		<ResultadoQr
 			v-if="resultadoQr !== null"
 			:textos="resultadoQr"
+			:conectando="conectandoWifi"
 			@cerrar="resultadoQr = null"
 			@copiar="copiarTextoQr"
 			@abrir="abrirEnlaceQr"
+			@conectar="conectarWifi"
 		/>
 
 		<PanelPreferencias

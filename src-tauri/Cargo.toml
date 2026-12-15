@@ -1,6 +1,6 @@
 [package]
 name = "vasak-shot"
-version = "0.9.0"
+version = "0.10.0"
 description = "Capturas de pantalla de VasakOS"
 authors = ["Vasak Group", "Joaquin (Pato) Decima"]
 edition = "2021"
@@ -29,6 +29,13 @@ tauri-plugin-config-manager = "2.13"
 tauri-plugin-i18n-vsk = "2.3.0"
 tauri-plugin-vsk-contextual-menu = "2"
 tauri-plugin-shell = "2"
+
+# Conectar a una red WiFi leída de un QR. Habla con NetworkManager por D-Bus
+# (zbus, puro Rust: sin enlace nuevo) con los valores ya tipados, así que el
+# SSID y la clave de un QR cualquiera nunca llegan a una shell ni a un argumento
+# de línea de comandos. vasak-shot sólo parsea y muestra; conectar lo decide la
+# persona con un clic.
+tauri-plugin-network-manager = "2.3"
 
 # Para la ventana sin decoración: la barra propia necesita mover y redimensionar.
 gtk = "0.18"

@@ -64,6 +64,15 @@ shot:
   qrNada: No se encontró ningún código QR en la zona elegida
   qrAbrir: Abrir enlace
   qrAviso: El contenido de un QR puede ser engañoso. Fijate bien en el enlace antes de abrirlo.
+  qrWifiRed: Red WiFi
+  qrWifiAbierta: Abierta
+  qrWifiOculta: Oculta
+  qrWifiInvalida: Código de red WiFi ilegible
+  qrWifiOcultaNoDisponible: Las redes ocultas todavía no se pueden conectar desde acá.
+  qrConectar: Conectar
+  qrWifiAviso: Esta red venía en el código. Si te conectás, tu tráfico pasa por ella; hacelo sólo si confiás.
+  qrConectando: Enviando el pedido de conexión…
+  qrConexionPedida: Se envió el pedido de conexión
   subir: Subir
   subirTitulo: Subir la captura
   subirA: Dirección para subir
