@@ -10,7 +10,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open } from '@tauri-apps/plugin-shell';
-import { connectToWifi, WiFiSecurityType } from '@vasakgroup/plugin-network-manager';
+import { connectToWifi } from '@vasakgroup/plugin-network-manager';
 import { useI18n } from '@vasakgroup/tauri-plugin-i18n';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import BarraDeAnotacion from '@/components/BarraDeAnotacion.vue';
@@ -41,7 +41,7 @@ import {
 	type Guardado,
 	POR_OMISION,
 } from '@/tools/preferencias';
-import { enlaceNormalizado, type RedWifi, type SeguridadWifi } from '@/tools/qr';
+import { enlaceNormalizado, type RedWifi } from '@/tools/qr';
 import {
 	ajustar,
 	comoRegion,
@@ -58,6 +58,7 @@ import {
 import { vuelveACapturar } from '@/tools/retardo';
 import { type Monitor, type Salidas, SIN_SALIDAS } from '@/tools/salidas';
 import { type Ventana, ventanaEn } from '@/tools/ventanas';
+import { configDeConexion } from '@/tools/wifi';
 
 const { t } = useI18n();
 
@@ -754,24 +755,15 @@ async function abrirEnlaceQr(enlace: string) {
 }
 
 /**
- * Del tipo de seguridad que entendemos al `enum` del plugin de red. Los valores
- * de cadena coinciden, pero el `enum` es el tipo que `connectToWifi` pide.
- */
-const SEGURIDAD_A_PLUGIN: Record<SeguridadWifi, WiFiSecurityType> = {
-	none: WiFiSecurityType.NONE,
-	wep: WiFiSecurityType.WEP,
-	'wpa-psk': WiFiSecurityType.WPA_PSK,
-	'wpa3-psk': WiFiSecurityType.WPA3_PSK,
-};
-
-/**
  * Conecta a una red WiFi leída de un QR, sólo con un clic explícito.
  *
  * `ResultadoQr` ya mostró el nombre y la seguridad; conectarse nunca pasa solo,
  * igual que abrir un enlace. El SSID y la clave que vinieron en el código son
  * dato ajeno: van al plugin de red como **valores tipados** —nunca por una
  * shell ni un argumento de `nmcli`—, y el plugin arma la conexión de
- * NetworkManager por D-Bus. Una red abierta (`clave === null`) no manda clave.
+ * NetworkManager por D-Bus. Una red abierta (`clave === null`) no manda clave;
+ * una red oculta viaja con `hidden` para que NetworkManager la sondee (ver
+ * `configDeConexion`).
  *
  * El plugin resuelve cuando NetworkManager **aceptó** el pedido y encoló la
  * activación, no cuando la red ya está conectada: la activación puede fallar
@@ -788,11 +780,7 @@ async function conectarWifi(red: RedWifi) {
 	error.value = '';
 	aviso.value = t('shot.qrConectando');
 	try {
-		await connectToWifi({
-			ssid: red.ssid,
-			password: red.clave ?? undefined,
-			securityType: SEGURIDAD_A_PLUGIN[red.seguridad],
-		});
+		await connectToWifi(configDeConexion(red));
 		aviso.value = t('shot.qrConexionPedida');
 	} catch (e) {
 		aviso.value = '';
