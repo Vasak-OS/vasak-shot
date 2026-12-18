@@ -101,18 +101,13 @@ function etiquetaSeguridad(seguridad: SeguridadWifi): string {
 						{{ etiquetaSeguridad(entrada.wifi.seguridad) }}
 						<span v-if="entrada.wifi.oculta"> · {{ t('shot.qrWifiOculta') }}</span>
 					</p>
-					<!-- Una red oculta no se puede conectar desde acá todavía: el plugin
-					     de red no sabe marcarla como oculta, y sin eso NetworkManager no
-					     la encuentra. Se dice así —no disponible— en vez de ofrecer un
-					     «Conectar» que se quedaría buscando una red que nunca aparece. -->
-					<p v-if="entrada.wifi.oculta" class="mt-2 text-tx-muted text-xs">
-						{{ t('shot.qrWifiOcultaNoDisponible') }}
-					</p>
-					<div v-else class="mt-2 flex items-center justify-end">
-						<!-- Conectarse nunca pasa solo: es la decisión de la persona,
-						     con la red a la vista, igual que abrir un enlace. Se
-						     deshabilita mientras hay un pedido en curso para que dos
-						     clics no mezclen el resultado de uno con el del otro. -->
+					<!-- Conectarse nunca pasa solo: es la decisión de la persona, con
+					     la red a la vista, igual que abrir un enlace. Una red oculta
+					     también se ofrece conectar: el plugin de red la marca como oculta
+					     (`802-11-wireless.hidden`) para que NetworkManager la encuentre.
+					     Se deshabilita mientras hay un pedido en curso para que dos clics
+					     no mezclen el resultado de uno con el del otro. -->
+					<div class="mt-2 flex items-center justify-end">
 						<button
 							type="button"
 							class="rounded-corner bg-primary px-2.5 py-1 font-medium text-sm text-tx-on-primary hover:brightness-110 disabled:opacity-50"
